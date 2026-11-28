@@ -235,6 +235,7 @@ a { color: var(--oo-link); }
 .post-detail-content {
   max-width: 760px; margin: 22px auto 0; padding: 22px 26px; font: 400 19px/1.75 var(--oo-font-body); color: var(--oo-ink);
   background: var(--oo-panel-strong); border: .6px solid var(--oo-panel-line); border-radius: var(--oo-radius);
+  overflow-wrap: break-word; /* a web or mail address longer than the screen wraps instead of running off it */
 }
 @media (max-width: 640px) { .post-detail-content { font-size: 18px; line-height: 1.7; padding: 16px 16px; } }
 .post-detail-content p { margin: 0 0 1.15em; }

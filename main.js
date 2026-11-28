@@ -1513,6 +1513,37 @@ if (clickedLink && !clickedLink.classList.contains('post-card-title-link')) {
     tmp.innerHTML = html;
     return (tmp.textContent || tmp.innerText || '').trim();
   }
+
+  // Some stories have "do not break the line here" spaces between whole words, which makes one very long word that
+  // runs off a phone screen. Where such a run is long, those spaces break lines normally again. Short pairs such as
+  // "10 million" stay together. Only the words on screen are touched, never the page's code.
+  function ooFreeLongRuns(root) {
+    if (!root) return;
+    const BLOCK = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,td,th,div,figcaption';
+    let run = '';
+    let spots = [];
+    let block = null;
+    const flush = () => {
+      if (run.length > 20) spots.forEach(([node, i]) => { node.nodeValue = node.nodeValue.slice(0, i) + ' ' + node.nodeValue.slice(i + 1); });
+      run = '';
+      spots = [];
+    };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeType === 1) { if (n.tagName === 'BR') flush(); continue; }
+      const parent = n.parentElement;
+      if (!parent || parent.closest('pre,code,textarea')) continue;
+      const here = parent.closest(BLOCK);
+      if (here !== block) { flush(); block = here; }
+      const text = n.nodeValue;
+      for (let i = 0; i < text.length; i++) {
+        if (/[ \t\r\n\f]/.test(text[i])) { flush(); continue; }
+        if (text[i] === ' ') spots.push([n, i]);
+        run += text[i];
+      }
+    }
+    flush();
+  }
   // Logged-in excerpt cleanup: remove paywall boilerplate from excerpts only
 function isClientLoggedIn() {
   try {
@@ -2256,6 +2287,7 @@ if (posts.length > 0 && appendedCount === 0) {
       box.innerHTML = page.content.rendered;
       // the page's own big title, if it repeats ours
       wpFixContent(box);
+      ooFreeLongRuns(box);
       const h = app.querySelector('.toc-title');
       if (h && !h.textContent.trim()) h.textContent = stripHtml((page.title && page.title.rendered) || '');
       if (section) {
@@ -4535,6 +4567,7 @@ if (existingPrefill) {
   `;
 }
 
+ooFreeLongRuns(app.querySelector('.post-detail-content'));
 loadPostNav(post);
 ooMarkColumn(post);
 ooBindMore();
