@@ -16,6 +16,140 @@ function ooDropSrcset(v) {
   return v;
 }
 
+// ---------------------------------------------------------------------------
+// Safety filter for text that comes from the website.
+// Everything the app receives, and every copy it stored on this phone, passes through ooSafeData() before any of it
+// is put on screen: anything that could run is removed; ordinary words, pictures, video and audio stay.
+// DOMPurify (purify.min.js) does the cleaning. If it is missing or fails, the text is shown as plain words only,
+// never unfiltered. Cleaning is the LAST change made to the text as text: later code may only move or add elements
+// through the page (never by search-and-replace on HTML), or it can undo the cleaning.
+// ---------------------------------------------------------------------------
+const OO_HTML_KEYS = new Set(['rendered', 'html', 'excerpt', 'content', 'description', 'message', 'bio']);
+const OO_LINK_KEYS = new Set(['href', 'url', 'link', 'src', 'img', 'source_url']);
+// Frames allowed inside a story or page (podcast, video, calendar, newsletter). Any other becomes a plain link.
+const OO_FRAME_HOSTS = new Set(['okobserver.org', 'www.okobserver.org', 'player.blubrry.com', 'calendar.google.com',
+  'oklahomaobserver.substack.com', 'www.youtube.com', 'youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com',
+  'www.facebook.com', 'w.soundcloud.com', 'open.spotify.com']);
+// Where a form inside a page may send what a reader types (donate, mailing list, the website itself).
+const OO_FORM_HOSTS = new Set(['okobserver.org', 'www.okobserver.org', 'www.paypal.com', 'okobserver.us2.list-manage.com']);
+
+function ooHttpsHost(address) {
+  try { const u = new URL(address, 'https://okobserver.org/'); return u.protocol === 'https:' ? u.hostname : ''; } catch (_) { return ''; }
+}
+
+function ooWordsOnly(dirty) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  try {
+    const marked = String(dirty).replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr|section)>|<br\s*\/?>/gi, '$&\n');
+    const doc = new DOMParser().parseFromString(marked, 'text/html'); // inert: nothing loads or runs
+    doc.querySelectorAll('script,style,template,noscript').forEach((n) => n.remove());
+    const lines = (doc.body.textContent || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    return lines.length > 1 ? lines.map((s) => '<p>' + esc(s) + '</p>').join('') : esc(lines[0] || '');
+  } catch (_) {
+    return esc(String(dirty));
+  }
+}
+
+// An address taken out of a story to use somewhere else (a picture's link): web and mail addresses only.
+function ooSafeLinkAddress(address) {
+  const bare = String(address || '').replace(/[\u0000- ]+/g, '');
+  return /^[a-z][a-z0-9+.-]*:/i.test(bare) && !/^(?:https?|mailto|tel):/i.test(bare) ? null : address;
+}
+
+// "Add to my calendar" links on the Calendar page use two kinds of address DOMPurify does not allow by default.
+let ooCalendarLinksAllowed = false;
+function ooAllowCalendarLinks(purify) {
+  if (ooCalendarLinksAllowed) return;
+  purify.addHook('uponSanitizeAttribute', (node, data) => {
+    if (data.attrName === 'href' && node.nodeName === 'A' && /^(?:webcal:\/\/|data:text\/calendar[;,])/i.test(data.attrValue)) data.forceKeepAttr = true;
+  });
+  ooCalendarLinksAllowed = true;
+}
+
+function ooSafeHtml(dirty) {
+  try {
+    const purify = window.DOMPurify;
+    // an unsupported browser makes DOMPurify hand the text back untouched, so check first
+    if (!purify || !purify.isSupported) return ooWordsOnly(dirty);
+    ooAllowCalendarLinks(purify);
+    const body = purify.sanitize(dirty, {
+      ADD_TAGS: ['iframe'],
+      ADD_ATTR: ['target', 'allow', 'allowfullscreen', 'frameborder', 'scrolling'],
+      FORBID_ATTR: ['formaction'],
+      FORCE_BODY: true,
+      RETURN_DOM: true
+    });
+    body.querySelectorAll('iframe').forEach((f) => {
+      // A "load later" frame keeps its real address aside, and the app moves it into place afterwards. Judge that
+      // address now and drop the spare copy, so nothing can be swapped in after the check.
+      let src = (f.getAttribute('src') || '').trim();
+      const waiting = (f.getAttribute('data-lazy-src') || '').trim() ||
+        (!src || /^(?:about:|data:)/i.test(src) ? (f.getAttribute('data-src') || '').trim() : '');
+      if (waiting) src = waiting;
+      f.removeAttribute('data-lazy-src');
+      f.removeAttribute('data-src');
+      const full = /^(?:https:)?\/\//i.test(src);
+      const host = full ? ooHttpsHost(src) : '';
+      if (host && OO_FRAME_HOSTS.has(host)) { f.setAttribute('src', src); return; }
+      if (!host) { f.remove(); return; }
+      const a = f.ownerDocument.createElement('a');
+      a.setAttribute('href', new URL(src, 'https://okobserver.org/').href);
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener');
+      a.textContent = 'Open this on ' + host;
+      f.replaceWith(a);
+    });
+    body.querySelectorAll('form').forEach((f) => {
+      const to = (f.getAttribute('action') || '').trim();
+      if (to && !OO_FORM_HOSTS.has(ooHttpsHost(to))) f.remove();
+    });
+    body.querySelectorAll('a[target]').forEach((a) => {
+      const rel = new Set((a.getAttribute('rel') || '').split(/\s+/).filter(Boolean));
+      rel.add('noopener');
+      a.setAttribute('rel', Array.from(rel).join(' '));
+    });
+    return body.innerHTML;
+  } catch (err) {
+    console.warn('[OkObserver] Safety filter failed; showing words only:', err);
+    return ooWordsOnly(dirty);
+  }
+}
+
+// A story's full text is cleaned the first time anything reads it, so a list of stories does not wait while a dozen
+// full texts are cleaned. Every way of reading it (including saving a copy) goes through the filter.
+function ooSafeLater(holder, key) {
+  const dirty = holder[key];
+  let clean = null;
+  Object.defineProperty(holder, key, {
+    enumerable: true,
+    configurable: true,
+    get() { if (clean === null) clean = ooSafeHtml(dirty); return clean; },
+    set(v) { clean = v; }
+  });
+}
+
+function ooSafeData(v, key) {
+  if (typeof v === 'string') {
+    if (OO_HTML_KEYS.has(key)) return v.indexOf('<') === -1 ? v : ooSafeHtml(v);
+    if (OO_LINK_KEYS.has(key)) {
+      // addresses that would run something when tapped or loaded (data: pictures are fine)
+      if (/^(?:javascript|vbscript|data(?!:image\/)):/i.test(v.replace(/[\u0000-\u0020]+/g, ''))) return '';
+      // the app writes some addresses straight into its own page, so they must not be able to close the quotes
+      return v.replace(/["'<>`]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+    }
+    return v;
+  }
+  if (v && typeof v === 'object') {
+    const list = Array.isArray(v);
+    const longText = key === 'content' || key === 'description';
+    for (const k in v) {
+      if (longText && k === 'rendered' && typeof v[k] === 'string' && v[k].indexOf('<') !== -1) ooSafeLater(v, k);
+      else v[k] = ooSafeData(v[k], list ? key : k);
+    }
+  }
+  return v;
+}
+
 (function () {
   let embedded = false;
   try { embedded = window.self !== window.top; } catch (_) { embedded = true; }
@@ -451,7 +585,7 @@ const shouldSendCreds = isAuthCall || (typeof isClientLoggedIn === 'function' &&
   }
   if (typeof options.onResponse === 'function') options.onResponse(response);
 
-  return ooDropSrcset(await response.json());
+  return ooSafeData(ooDropSrcset(await response.json()));
 }
 
 
@@ -723,7 +857,8 @@ function getFirstLinkedImageHrefFromContent(post) {
     if (!m || !m[1]) return "";
 
     // Make relative links absolute (WP site base)
-    const href = m[1].trim();
+    const href = (ooSafeLinkAddress(m[1]) || '').trim();
+    if (!href) return "";
     try {
       return new URL(href, (window.OO_SITE_ORIGIN || "https://okobserver.org") + "/").toString();
     } catch (_) {
@@ -745,7 +880,7 @@ function extractHeroLinkFromContent(post) {
     /<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>\s*<img\b[^>]*>/i
   );
 
-  return (m && m[1]) ? m[1] : null;
+  return (m && m[1]) ? ooSafeLinkAddress(m[1]) : null;
 }
 
 
@@ -1630,7 +1765,7 @@ function cleanExcerptForLoggedIn(excerptHtml) {
     try {
       const res = await fetch(`${WORKER_BASE}/content/home-extras`);
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
+      const data = ooSafeData(await res.json());
       if (data && data.ok) { homeData.extras = data; LS.set('ooHomeExtras:' + SITE_KEY, data); }
     } catch (err) { console.warn('[OkObserver] Home extras unavailable:', err); }
     return homeData.extras || null;
@@ -2102,7 +2237,7 @@ if (posts.length > 0 && appendedCount === 0) {
         // The website's own Help block, read live, so the app only asks for pictures and videos the website is showing.
         const r = await fetch(WORKER_BASE + '/content/help-page');
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        const d = await r.json();
+        const d = ooSafeData(await r.json());
         if (!d || !d.ok || !d.html) throw new Error('Help unavailable');
         if (!document.body.contains(box)) return;
         app.querySelector('.toc-title').hidden = true;
@@ -2134,6 +2269,29 @@ if (posts.length > 0 && appendedCount === 0) {
     }
   }
 
+  // Cloudflare hides e-mail addresses in the website's pages and shows them again with its own script, which the
+  // app does not run. This turns them back into ordinary e-mail links (the first hex pair is the key for the rest).
+  function ooShowEmails(root) {
+    const plain = (hex) => {
+      if (!/^(?:[0-9a-f]{2}){2,}$/i.test(hex || '')) return '';
+      const key = parseInt(hex.slice(0, 2), 16);
+      const bytes = hex.slice(2).match(/../g).map((h) => '%' + (parseInt(h, 16) ^ key).toString(16).padStart(2, '0'));
+      try { return decodeURIComponent(bytes.join('')); } catch (e) { return ''; }
+    };
+    root.querySelectorAll('a[href*="/cdn-cgi/l/email-protection#"]').forEach((a) => {
+      const to = plain(a.getAttribute('href').split('#')[1]);
+      if (to) a.setAttribute('href', 'mailto:' + to);
+    });
+    root.querySelectorAll('[data-cfemail]').forEach((el) => {
+      const text = plain(el.getAttribute('data-cfemail'));
+      if (!text) return;
+      if (el.tagName !== 'A') { el.replaceWith(document.createTextNode(text)); return; }
+      el.textContent = text;
+      el.setAttribute('href', 'mailto:' + text);
+      el.removeAttribute('data-cfemail');
+    });
+  }
+
   function renderAbout() {
     // Stop any TTS and go to top, like other views
     stopTtsPlayback();
@@ -2158,12 +2316,14 @@ if (posts.length > 0 && appendedCount === 0) {
     fetch(WORKER_BASE + '/content/about-page')
       .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(ooDropSrcset)
+      .then((d) => ooSafeData(d))
       .then((d) => {
         if (!d || !d.html || d.html.indexOf('class="ooan"') < 0) throw new Error('bad');
         if (!document.body.contains(aboutHtmlEl)) return;
         const view = aboutHtmlEl.closest('.about-view');
         if (view) view.classList.add('is-ooan');
         aboutHtmlEl.innerHTML = d.html;
+        ooShowEmails(aboutHtmlEl); // before the next line, so mail links are not treated as web links
         aboutHtmlEl.querySelectorAll('a[href^="http"]').forEach((l) => { l.target = '_blank'; l.rel = 'noopener'; });
         aboutHtmlEl.querySelectorAll('a[href^="#"]').forEach((l) => l.addEventListener('click', (e) => {
           e.preventDefault();
@@ -2758,7 +2918,7 @@ function renderEvents() {
 // Everything is stored on the phone (localStorage); no account needed.
 // ===========================================================================
 const LS = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? ooSafeData(JSON.parse(v)) : d; } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
 };
 const SITE_KEY = String(window.OO_SITE_ORIGIN || 'prod'); // saved snapshots are per-site, so staging data never shows after launch
@@ -3231,7 +3391,7 @@ async function renderFollowing() {
   if (ids('category')) reqs.push(fetchJson(`${WP_API_BASE}/posts?categories=${ids('category')}&per_page=12&${embed}`).catch(() => []));
   follows.filter((f) => f.type === 'author').slice(0, 6).forEach((f) => {
     reqs.push(fetch(`${WORKER_BASE}/content/author-archive?author=${encodeURIComponent(f.id)}&per_page=8&page=1`)
-      .then((r) => (r.ok ? r.json() : { posts: [] })).then((d) => d.posts || []).catch(() => []));
+      .then((r) => (r.ok ? r.json() : { posts: [] })).then((d) => ooSafeData(d).posts || []).catch(() => []));
   });
   const results = (await Promise.all(reqs)).flat();
   if (token !== archiveToken) return;
@@ -3362,7 +3522,7 @@ function renderArchive(params) {
         const res = await fetch(`${WORKER_BASE}/content/author-archive?author=${encodeURIComponent(id)}&per_page=${POSTS_PER_PAGE}&page=${page}${slug ? '&slug=' + encodeURIComponent(slug) : ''}`);
         if (token !== archiveToken) return;
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
+        const data = ooSafeData(await res.json());
         posts = Array.isArray(data.posts) ? data.posts : [];
         totalPages = parseInt(data.total_pages || 1, 10) || 1;
         if (data.total) showCount(data.total);
@@ -3378,7 +3538,7 @@ function renderArchive(params) {
         } else {
           totalPages = parseInt(res.headers.get('x-wp-totalpages') || '1', 10) || 1;
           showCount(res.headers.get('x-wp-total'));
-          posts = ooDropSrcset(await res.json());
+          posts = ooSafeData(ooDropSrcset(await res.json()));
         }
       }
       {
@@ -3473,7 +3633,7 @@ async function fetchAllAuthors() {
   if (authorListCache) return authorListCache;
   const res = await fetch(`${WORKER_BASE}/content/authors`);
   if (!res.ok) throw new Error('HTTP ' + res.status);
-  const data = await res.json();
+  const data = ooSafeData(await res.json());
   const all = (Array.isArray(data.authors) ? data.authors : []).filter((u) => u && u.id && u.name && !/^admix$/i.test(String(u.name).trim()));
   all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   authorListCache = all;
@@ -3567,7 +3727,7 @@ function renderBrowse(params) {
     paint(true);
   };
   // Live from the website's own Index list (through the Worker); nothing is bundled or copied.
-  const getIndex = () => fetch(WORKER_BASE + '/content/topic-index').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((d) => { if (!d || !Array.isArray(d.t)) throw new Error('bad'); return d; });
+  const getIndex = () => fetch(WORKER_BASE + '/content/topic-index').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((d) => ooSafeData(d)).then((d) => { if (!d || !Array.isArray(d.t)) throw new Error('bad'); return d; });
   getIndex()
     .then((d) => {
       if (token !== archiveToken) return;
@@ -4057,25 +4217,32 @@ function linkifyPaywallLoginForSignedOut(html) {
     }
 
     // 2) Plain-text fallback: if the words exist without a link, linkify them.
-    // (Does not change any other content.)
-    if (/\bsign in\b/i.test(html)) {
-      return html.replace(/\bsign in\b/i, `<a href="#/login" class="oo-inline-login">sign in</a>`);
-    }
-    if (/\blog in\b/i.test(html)) {
-      return html.replace(/\blog in\b/i, `<a href="#/login" class="oo-inline-login">log in</a>`);
-    }
-
-    return html;
+    // (Done on the page's own text, never on the HTML as a string, so it cannot undo the safety filter.)
+    ooLinkSignInWords(tmp);
+    return tmp.innerHTML;
   } catch (_) {
-    // Safe fallback
-    if (/\bsign in\b/i.test(html)) {
-      return html.replace(/\bsign in\b/i, `<a href="#/login" class="oo-inline-login">sign in</a>`);
-    }
-    if (/\blog in\b/i.test(html)) {
-      return html.replace(/\blog in\b/i, `<a href="#/login" class="oo-inline-login">log in</a>`);
-    }
-    return html;
+    return html; // safe fallback: leave the words as they are
   }
+}
+// Turns the first ordinary-text "sign in" (or "log in") into a link to the app's sign-in screen.
+function ooLinkSignInWords(root) {
+  for (const re of [/\bsign in\b/i, /\blog in\b/i]) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const found = re.exec(node.nodeValue);
+      if (!found || (node.parentElement && node.parentElement.closest('a,button,script,style,textarea'))) continue;
+      const words = node.splitText(found.index);
+      words.splitText(found[0].length);
+      const a = document.createElement('a');
+      a.href = '#/login';
+      a.className = 'oo-inline-login';
+      a.textContent = found[0].toLowerCase();
+      words.replaceWith(a);
+      return true;
+    }
+  }
+  return false;
 }
   // Option A helper: render a fast “prefill” detail view using the clicked summary post
   // This avoids a blank/jarring transition while the full post is fetched.
@@ -4522,7 +4689,7 @@ window.location.replace(target);
     // 1) Direct iframe (classic WP and many block themes)
     const iframeEl = tmp.querySelector('iframe');
     if (iframeEl) {
-      videoEmbedHtml = iframeEl.outerHTML;
+      // The story already shows this player where the editor put it; a copy at the top would show it twice.
     } else {
       // 2) HTML5 <video> tag (Gutenberg video blocks, etc.)
       const videoEl = tmp.querySelector('video');
@@ -4624,7 +4791,7 @@ window.location.replace(target);
 
     // FINAL safety net: scan the raw HTML string for any Vimeo URL,
     // even if it has ?share=copy, fbclid, etc., and turn it into a player.
-    if (!videoEmbedHtml) {
+    if (!videoEmbedHtml && !iframeEl) {
       const rawVimeo = html.match(
   /https?:\/\/[^"'<\s]*vimeo\.com\/(?:.*\/)?(\d{6,12})(?:\D|$)/i
 );
@@ -4681,6 +4848,8 @@ window.location.replace(target);
       } else {
         videoId = u.searchParams.get('v') || '';
       }
+      // letters, numbers, - and _ only: this goes straight into the player's HTML below
+      videoId = (videoId.match(/^[A-Za-z0-9_-]+/) || [''])[0];
       if (!videoId) return '';
       return `
         <iframe
@@ -4904,7 +5073,7 @@ window.location.replace(target);
         }
       );
 
-      const data = await resp.json().catch(() => null);
+      const data = ooSafeData(await resp.json().catch(() => null));
 
       if (!resp.ok || !data || !data.success) {
         console.warn('[OkObserver] Login failed response:', data);

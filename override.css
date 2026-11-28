@@ -245,6 +245,8 @@ a { color: var(--oo-link); }
 .post-detail-content :is(p, div, figure):empty { display: none; }
 .post-detail-content > .mc-temp { display: none; }
 .post-detail-content iframe { max-width: 100%; }
+/* the podcast player cuts off its own buttons at the 150px written into older stories */
+.post-detail-content iframe[src*="player.blubrry.com"] { height: 165px; border: 0; }
 
 /* read-aloud button + row (fixed box so nothing shifts when it loads) */
 .post-detail-tts-row { margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
@@ -1134,6 +1136,9 @@ html[data-oo-theme="light"] .oo-post-head[style]::after { background: linear-gra
   .oo-sec-observercast .oo-snap, .oo-sec-newsmakers .oo-snap, .oo-sec-cartoon .oo-snap { margin-left: 0; margin-right: 0; }
   .oo-sec-latest .oo-pager, .oo-sec-columnists .oo-pager, .oo-sec-magazine .oo-pager,
   .oo-sec-observercast .oo-pager, .oo-sec-newsmakers .oo-pager, .oo-sec-cartoon .oo-pager { display: none; }
+  /* Latest News: arrows centred on the gap between the big card and the two small ones, like the website
+     (2px slide padding + 220px lead card + half the 11px gap) */
+  .oo-sec-latest .oo-snapwrap > .oo-side { top: 227.5px; }
   /* magazine: two covers across the 318px column */
   .oo-sec-magazine .oo-snap { gap: 10px; }
   .oo-sec-magazine .oo-snap > .oo-item { flex: 0 0 calc(50% - 5px); }
