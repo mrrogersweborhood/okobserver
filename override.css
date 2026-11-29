@@ -1005,6 +1005,7 @@ html[data-oo-theme="light"] .oo-post-head[style]::after { background: linear-gra
 .oo-rv button[hidden] { display: none; }
 .oo-more-ad img { display: block; width: 100%; height: auto; max-height: 240px; object-fit: contain; background: #fff; border-radius: 4px; }
 @media (max-width: 640px) { .oo-more { margin-left: -14px; margin-right: -14px; } }
+.post-detail-content .oo-more { margin-bottom: 1.15em; } /* between paragraphs, like the website */
 
 /* ---- Even rows, like the website: fixed title/byline room so every card in a row, and every page of a row, is the same height ---- */
 .oo-pair .post-card-title, .oo-item .post-card-title { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1407,43 +1408,43 @@ html[data-oo-theme="light"] .oo-tools-top .oo-tool { background: #fff; color: #1
   .post-detail{border-image:linear-gradient(var(--oo-story-bg),var(--oo-story-bg)) fill 0 / / 0 100vw}
 }
 html[data-oo-theme="dark"][data-oo-panel="1"] .post-detail-content{color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="1"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="1"] .post-detail-content a:not(.oo-invite *){color:#ffd98a!important;text-decoration-color:#ffd98a}
+html[data-oo-theme="dark"][data-oo-panel="1"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#f7f3ea!important}
+html[data-oo-theme="dark"][data-oo-panel="1"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#ffd98a!important;text-decoration-color:#ffd98a}
 html[data-oo-theme="dark"][data-oo-panel="1"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#f7f3ea!important}
 html[data-oo-theme="dark"][data-oo-panel="1"] .post-detail-tts-row .oo-act-pm i{background:#f7f3ea!important}
 html[data-oo-theme="dark"][data-oo-panel="2"] .post-detail-content{color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="2"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="2"] .post-detail-content a:not(.oo-invite *){color:#ffd98a!important;text-decoration-color:#ffd98a}
+html[data-oo-theme="dark"][data-oo-panel="2"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#f7f3ea!important}
+html[data-oo-theme="dark"][data-oo-panel="2"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#ffd98a!important;text-decoration-color:#ffd98a}
 html[data-oo-theme="dark"][data-oo-panel="2"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#f7f3ea!important}
 html[data-oo-theme="dark"][data-oo-panel="2"] .post-detail-tts-row .oo-act-pm i{background:#f7f3ea!important}
 html[data-oo-theme="dark"][data-oo-panel="3"] .post-detail-content{color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="3"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="3"] .post-detail-content a:not(.oo-invite *){color:#ffd98a!important;text-decoration-color:#ffd98a}
+html[data-oo-theme="dark"][data-oo-panel="3"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#f7f3ea!important}
+html[data-oo-theme="dark"][data-oo-panel="3"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#ffd98a!important;text-decoration-color:#ffd98a}
 html[data-oo-theme="dark"][data-oo-panel="3"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#f7f3ea!important}
 html[data-oo-theme="dark"][data-oo-panel="3"] .post-detail-tts-row .oo-act-pm i{background:#f7f3ea!important}
 html[data-oo-theme="dark"][data-oo-panel="4"] .post-detail-content{color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="4"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#f7f3ea!important}
-html[data-oo-theme="dark"][data-oo-panel="4"] .post-detail-content a:not(.oo-invite *){color:#ffd98a!important;text-decoration-color:#ffd98a}
+html[data-oo-theme="dark"][data-oo-panel="4"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#f7f3ea!important}
+html[data-oo-theme="dark"][data-oo-panel="4"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#ffd98a!important;text-decoration-color:#ffd98a}
 html[data-oo-theme="dark"][data-oo-panel="4"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#f7f3ea!important}
 html[data-oo-theme="dark"][data-oo-panel="4"] .post-detail-tts-row .oo-act-pm i{background:#f7f3ea!important}
 html[data-oo-theme="light"][data-oo-panel="1"] .post-detail-content{color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="1"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="1"] .post-detail-content a:not(.oo-invite *){color:#0b57c4!important;text-decoration-color:#c9a56a}
+html[data-oo-theme="light"][data-oo-panel="1"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#0b2a6b!important}
+html[data-oo-theme="light"][data-oo-panel="1"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#0b57c4!important;text-decoration-color:#c9a56a}
 html[data-oo-theme="light"][data-oo-panel="1"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#0b2a6b!important}
 html[data-oo-theme="light"][data-oo-panel="1"] .post-detail-tts-row .oo-act-pm i{background:#0b2a6b!important}
 html[data-oo-theme="light"][data-oo-panel="2"] .post-detail-content{color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="2"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="2"] .post-detail-content a:not(.oo-invite *){color:#0b57c4!important;text-decoration-color:#c9a56a}
+html[data-oo-theme="light"][data-oo-panel="2"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#0b2a6b!important}
+html[data-oo-theme="light"][data-oo-panel="2"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#0b57c4!important;text-decoration-color:#c9a56a}
 html[data-oo-theme="light"][data-oo-panel="2"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#0b2a6b!important}
 html[data-oo-theme="light"][data-oo-panel="2"] .post-detail-tts-row .oo-act-pm i{background:#0b2a6b!important}
 html[data-oo-theme="light"][data-oo-panel="3"] .post-detail-content{color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="3"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="3"] .post-detail-content a:not(.oo-invite *){color:#0b57c4!important;text-decoration-color:#c9a56a}
+html[data-oo-theme="light"][data-oo-panel="3"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#0b2a6b!important}
+html[data-oo-theme="light"][data-oo-panel="3"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#0b57c4!important;text-decoration-color:#c9a56a}
 html[data-oo-theme="light"][data-oo-panel="3"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#0b2a6b!important}
 html[data-oo-theme="light"][data-oo-panel="3"] .post-detail-tts-row .oo-act-pm i{background:#0b2a6b!important}
 html[data-oo-theme="light"][data-oo-panel="4"] .post-detail-content{color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="4"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *){color:#0b2a6b!important}
-html[data-oo-theme="light"][data-oo-panel="4"] .post-detail-content a:not(.oo-invite *){color:#0b57c4!important;text-decoration-color:#c9a56a}
+html[data-oo-theme="light"][data-oo-panel="4"] .post-detail-content :is(p,li,blockquote,h2,h3,h4,h5,figcaption,em,strong,b,i,td,th,dt,dd):not(.oo-invite *, .oo-more *){color:#0b2a6b!important}
+html[data-oo-theme="light"][data-oo-panel="4"] .post-detail-content a:not(.oo-invite *, .oo-more *){color:#0b57c4!important;text-decoration-color:#c9a56a}
 html[data-oo-theme="light"][data-oo-panel="4"] .post-detail-tts-row :is(.oo-act,.oo-act *,.tts-button){color:#0b2a6b!important}
 html[data-oo-theme="light"][data-oo-panel="4"] .post-detail-tts-row .oo-act-pm i{background:#0b2a6b!important}
 

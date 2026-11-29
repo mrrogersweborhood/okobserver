@@ -9,7 +9,7 @@
   var P = window.SpeechSynthesis && window.SpeechSynthesis.prototype;
   if (!window.speechSynthesis || !P || !window.CSS || !CSS.highlights || typeof Highlight === 'undefined') { return; }
   var ROOTS = '.post-detail-content';
-  var SKIP = 'audio,video,iframe,form,script,style,noscript,figure,aside,nav,button,svg,[hidden],[aria-hidden="true"],.wp-caption,.oo-listen-box,.oo-comments-panel,.oo-comments-toggle,.author-box,.oo-hl-layer';
+  var SKIP = '.oo-more,audio,video,iframe,form,script,style,noscript,figure,aside,nav,button,svg,[hidden],[aria-hidden="true"],.wp-caption,.oo-listen-box,.oo-comments-panel,.oo-comments-toggle,.author-box,.oo-hl-layer';
   var map = null, flat = '', pos = 0, st = null, raf = 0, clearT = 0, host = null, hostPrev = null, layer = null;
 
   function build() {

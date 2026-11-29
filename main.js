@@ -1317,7 +1317,7 @@ if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
 function __okobsTtsBlocks(root) {
   // Innermost text blocks, so posts built from <div>s (pasted from Facebook) are read in full, nothing twice.
   const inner = 'p, h1, h2, h3, h4, h5, h6, li, div, ul, ol, blockquote, table';
-  return Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, div, blockquote')).filter((el) => !el.querySelector(inner));
+  return Array.from(root.querySelectorAll('p, h1, h2, h3, h4, li, div, blockquote')).filter((el) => !el.querySelector(inner) && !el.closest('.oo-more'));
 }
 
 function buildTtsTextFromHtml(html) {
@@ -1325,6 +1325,7 @@ function buildTtsTextFromHtml(html) {
 
   const tmp = document.createElement('div');
   tmp.innerHTML = html;
+  tmp.querySelectorAll('.oo-more').forEach((n) => n.remove());
 
   const blocks = __okobsTtsBlocks(tmp);
 
@@ -3986,7 +3987,7 @@ function escapeHtml(s) {
       const body = head.parentElement.querySelector('.post-detail-content');
       if (!body) return;
       const first = Array.from(body.querySelectorAll('p, div')).find((el) =>
-        !el.closest('.post-detail-tts-row, .oo-invite, .post-hero, figure, blockquote, table, .oo-detail-loading-inline') &&
+        !el.closest('.post-detail-tts-row, .oo-more, .oo-invite, .post-hero, figure, blockquote, table, .oo-detail-loading-inline') &&
         !el.querySelector('p, div, img, iframe, figure, table, ul, ol') && el.textContent.trim().length > 40);
       if (first && /^[A-Za-z]/.test(first.textContent.trim())) first.classList.add('oo-dropcap');
     });
@@ -4000,6 +4001,40 @@ function escapeHtml(s) {
     if (!d) return;
     d.addEventListener('toggle', () => { if (d.open && !d.dataset.built) { d.dataset.built = '1'; ooBuildMore(d.querySelector('.oo-more-body')); } });
   }
+  // Where the website puts the panel: its story layout keeps the last block as the closing note, splits the rest in
+  // three, and shows the panel after the first part. It stays below the story when that first part holds an audio
+  // player or is only pictures, when the story is a single block, and on members-only previews.
+  const OO_BLOCK = 'p,h1,h2,h3,h4,h5,h6,ul,ol,dl,blockquote,figure,table,pre,iframe,video,audio,embed,object,hr';
+  function ooStoryBlocks(root, out) {
+    Array.from(root.children).forEach((el) => {
+      if (el.matches('script,style,noscript,.post-detail-tts-row,.post-hero,.mc-temp') || el.querySelector(':scope > .post-hero')) return;
+      if (el.matches('p')) out.push(el);
+      else if (el.querySelector('p') || (!el.matches(OO_BLOCK) && el.querySelector(OO_BLOCK))) ooStoryBlocks(el, out);
+      else if (el.matches(OO_BLOCK) || el.textContent.trim() || el.querySelector('img')) out.push(el);
+    });
+    return out;
+  }
+  function ooPlaceMore() {
+    const body = app.querySelector('.post-detail-content');
+    const more = app.querySelector('.oo-more');
+    if (!body || !more || body.querySelector('.oo-invite, .oo-paywall-notice')) return;
+    const blocks = ooStoryBlocks(body, []);
+    if (blocks.length < 2) return;
+    const first = blocks.slice(0, Math.ceil((blocks.length - 1) / 3));
+    const AUDIO = 'audio,.wp-audio-shortcode,.mejs-container';
+    if (first.some((el) => el.matches(AUDIO) || el.querySelector(AUDIO))) return; // audio stories: panel stays at the end
+    const words = first.map((el) => {
+      if (el.matches('figure')) return '';
+      const copy = el.cloneNode(true);
+      copy.querySelectorAll('figure,figcaption,img,script,style,noscript').forEach((n) => n.remove());
+      return copy.textContent;
+    }).join(' ').replace(/\s+/g, ' ').trim();
+    if (words.length <= 60) return;
+    let at = first[first.length - 1];
+    while (at.parentElement !== body && !at.parentElement.matches('div,section,article')) at = at.parentElement;
+    at.after(more);
+  }
+
   async function ooBuildMore(body) {
     const pill = (m) => {
       const a = document.querySelector('footer.oof .oo-dir-pill[aria-label*="' + m + '"]');
@@ -4600,6 +4635,7 @@ if (existingPrefill) {
 
 ooFreeLongRuns(app.querySelector('.post-detail-content'));
 loadPostNav(post);
+ooPlaceMore();
 ooMarkColumn(post);
 ooBindMore();
 try { ooLoadComments(post); } catch (_) {}
