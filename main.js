@@ -4007,13 +4007,14 @@ function escapeHtml(s) {
     };
     body.innerHTML =
       '<div class="oo-more-toon" hidden></div>' +
-      '<div class="oo-more-give"><a class="oo-more-btn" href="#/page?slug=donate&label=Donate">Donate to the Observer</a></div>' +
-      '<div class="oo-more-rev"><p>Like what you see? Review us.</p><div>' + pill('Google') + pill('Facebook') + '</div></div>' +
+      '<div class="oo-more-reviews" hidden></div>' +
+      '<div class="oo-more-rev" hidden><p>Like what you see? Review us.</p><div>' + pill('Google') + pill('Facebook') + '</div></div>' +
       '<div class="oo-more-ad" hidden></div>';
     let toons = [], ads = [], n = 0;
     const toonBox = body.querySelector('.oo-more-toon');
     const adBox = body.querySelector('.oo-more-ad');
     const ready = (src) => new Promise((done) => { const i = new Image(); i.onload = i.onerror = done; i.src = src; });
+    ooBuildReviews(body.querySelector('.oo-more-reviews'), body.querySelector('.oo-more-rev'));
     const show = async () => {
       // fetch the next pictures first, so a change never flashes an empty box
       await Promise.all([toons.length && ready(toons[n % toons.length].img), ads.length && ready(ads[n % ads.length].img)]);
@@ -4048,6 +4049,36 @@ function escapeHtml(s) {
       if (document.hidden || !body.parentElement.open) return;
       n++; show();
     }, 8000);
+  }
+
+  // The website's Google reviews. If they cannot be read, the two "Review us" buttons show instead.
+  async function ooBuildReviews(box, fallback) {
+    let list = [];
+    try {
+      const res = await fetch(`${WORKER_BASE}/content/reviews`);
+      if (res.ok) { const d = ooSafeData(await res.json()); if (d && Array.isArray(d.reviews)) list = d.reviews; }
+    } catch (_) {}
+    if (!list.length) { fallback.hidden = false; return; }
+    box.innerHTML = '<div class="oo-rv-track" role="group" aria-label="Google reviews">' + list.map((r) => {
+      const stars = Math.max(0, Math.min(5, Number(r.stars) || 0));
+      return '<article class="oo-rv"><header>' +
+        (r.photo ? '<img class="oo-rv-face" src="' + escapeAttr(r.photo) + '" alt="" width="40" height="40" referrerpolicy="no-referrer" />' : '') +
+        '<span><b>' + escapeHtml(r.name) + '</b><small>' + escapeHtml(r.date || '') + '</small></span>' +
+        '<em>Posted on Google</em></header>' +
+        (stars ? '<div class="oo-rv-stars" role="img" aria-label="' + stars + ' out of 5 stars">' + '\u2605'.repeat(stars) + '</div>' : '') +
+        '<p>' + escapeHtml(r.text) + '</p><button type="button" aria-expanded="false" hidden>Read more</button></article>';
+    }).join('') + '</div>';
+    box.hidden = false;
+    box.querySelectorAll('.oo-rv-face').forEach((i) => i.addEventListener('error', () => i.remove()));
+    box.querySelectorAll('.oo-rv').forEach((card) => {
+      const p = card.querySelector('p'), b = card.querySelector('button');
+      b.hidden = p.scrollHeight <= p.clientHeight + 1;
+      b.addEventListener('click', () => {
+        const open = card.classList.toggle('is-open');
+        b.setAttribute('aria-expanded', String(open));
+        b.textContent = open ? 'Show less' : 'Read more';
+      });
+    });
   }
 
   // Option A helper: render a fast “detail shell” from the clicked summary post

@@ -434,6 +434,10 @@ if (url.pathname === "/content/help-page" && request.method === "GET") {
 if (url.pathname === "/content/home-extras" && request.method === "GET") {
   return handleHomeExtras(request, env);
 }
+/* ------------------ GOOGLE REVIEWS (the ones the website shows under each story) ------------------ */
+if (url.pathname === "/content/reviews" && request.method === "GET") {
+  return handleReviews(request);
+}
 /* ------------------ AUTHOR ARCHIVES (app Archives screens; must come before API_ALLOW gate) ------------------ */
 // WordPress/the host firewall block anonymous /users and ?author= requests, so these two read-only routes
 // build author lists from ordinary public post lists instead (no login needed; summary fields only, no post body).
@@ -860,6 +864,50 @@ async function handleHelpPage(request) {
     return json(200, data, out, request);
   } catch (err) {
     return jsonError(500, "help page failed", err, request);
+  }
+}
+
+// "A Little More Observer": the website prints its Google reviews into every story page. Read them from a recent one.
+function parseReviews(html) {
+  const clean = (s) => htmlText(s).replace(/&#(\d+);/g, (m, n) => (+n < 0x110000 ? String.fromCodePoint(+n) : "")).replace(/&hellip;/g, "\u2026");
+  const first = (s, re) => (s.match(re) || [])[1] || "";
+  const out = [];
+  for (const part of String(html).split(/class="ti-review-item\b/).slice(1)) {
+    const name = clean(first(part, /class="ti-name">([\s\S]*?)<\/div>/));
+    const text = clean(first(part, /<!-- R-CONTENT -->([\s\S]*?)<!-- R-CONTENT -->/));
+    if (!name || !text) continue;
+    const photoTag = first(part, /class="ti-profile-img">\s*(<img\b[^>]*>)/);
+    const photo = htmlAttr(photoTag, "data-src") || htmlAttr(photoTag, "src") || "";
+    const stars = Math.min(5, (part.match(/<img\b[^>]*\/star\/f\.svg[^>]*>/g) || []).length);
+    out.push({ name, date: clean(first(part, /class="ti-date">([\s\S]*?)<\/div>/)), text, stars,
+      photo: /^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(photo) ? photo : "" });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+async function handleReviews(request) {
+  try {
+    const cache = caches.default;
+    const key = new Request("https://oo-cache.invalid/reviews-1");
+    const hit = await cache.match(key);
+    if (hit) return json(200, await hit.json(), { "cache-control": "public, max-age=3600" }, request);
+    const list = await fetch(ORIGIN + "/wp-json/wp/v2/posts?per_page=3&_fields=link", { headers: DATA_HEADERS });
+    if (!list.ok) return json(502, { ok: false, error: "Story list unavailable" }, NO_STORE, request);
+    let reviews = [];
+    for (const row of await list.json()) {
+      if (!row || !String(row.link || "").startsWith(ORIGIN + "/")) continue;
+      const page = await fetch(row.link, { headers: PAGE_HEADERS });
+      if (!page.ok) break;
+      reviews = parseReviews(await page.text());
+      if (reviews.length) break;
+    }
+    const data = { ok: true, reviews };
+    if (!reviews.length) return json(200, data, NO_STORE, request);
+    await cache.put(key, new Response(JSON.stringify(data), { headers: { "content-type": "application/json", "cache-control": "max-age=21600" } }));
+    return json(200, data, { "cache-control": "public, max-age=3600" }, request);
+  } catch (err) {
+    return jsonError(500, "reviews failed", err, request);
   }
 }
 
@@ -1438,6 +1486,7 @@ function corsHeaders(req) {
     path.startsWith("/content/events") ||
     path.startsWith("/content/home-extras") ||
     path.startsWith("/content/help-page") ||
+    path === "/content/reviews" ||
     path === "/" ||
     path === "/status";
 
