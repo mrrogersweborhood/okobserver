@@ -137,7 +137,9 @@ async function handleLogin(request, env) {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json"
+        "Accept": "application/json",
+        // an unnamed request is challenged by Cloudflare Bot Fight Mode and never reaches the site
+        "User-Agent": UA
       },
       body: new URLSearchParams({ username, password }).toString()
     });
