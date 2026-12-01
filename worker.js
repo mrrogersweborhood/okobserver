@@ -22,6 +22,14 @@ const ORIGIN = "https://okobserver.org";
 // Anything else sent to the site could answer "not found" or "wrong password", and the site blocks this server's
 // one address for good after 5 of those in 5 minutes, which would stop the app for every reader.
 const API_ALLOW = ["/wp-json/"];
+// The only reads the app makes through the pass-through. Anything else is refused here and never reaches the site.
+// A new kind of read in the app must be added to these two lists (test_passthrough.mjs).
+const PASSTHROUGH_PATH_RE = /^\/wp-json\/wp\/v2\/(?:(?:posts|pages)(?:\/\d+)?|categories|tags|comments)\/?$/;
+// Settings that are passed on. Any other setting is left off (context=edit, status=draft, _method, rest_route...).
+const PASSTHROUGH_PARAMS = new Set([
+  "_embed", "_fields", "page", "per_page", "search", "slug", "orderby", "order", "before", "after",
+  "categories", "categories_exclude", "tags", "exclude", "parent", "post", "nocache"
+]);
 const FAIL_WINDOW = 300;      // seconds, the site's own window
 const FAIL_MAX = 3;           // stop sending after this many, safely under the site's 5
 const UA = "Mozilla/5.0 (compatible; OkObserverApp)";
@@ -502,12 +510,21 @@ if (request.method === "OPTIONS") {
       return text(405, "Not allowed", request, { "cache-control": "no-store" });
     }
 
+    if (!PASSTHROUGH_PATH_RE.test(url.pathname)) {
+      return text(403, "Not allowed", request, { "cache-control": "no-store" });
+    }
+
     /* ----------------- Build upstream WordPress URL ----------------- */
-    const upstream = new URL(`${ORIGIN}${url.pathname}${url.search}`);
+    const upstream = new URL(`${ORIGIN}${url.pathname}`);
+    for (const [name, value] of url.searchParams) {
+      if (PASSTHROUGH_PARAMS.has(name)) upstream.searchParams.append(name, value);
+    }
 
     /* ----------------- Prepare headers for upstream ----------------- */
     const fwdHeaders = new Headers(request.headers);
-    ["origin", "referer", "cf-connecting-ip", "x-forwarded-for", "x-forwarded-proto"]
+    // the method-override headers would make WordPress treat a read as a write
+    ["origin", "referer", "cf-connecting-ip", "x-forwarded-for", "x-forwarded-proto",
+      "x-http-method-override", "x-http-method", "x-method-override"]
       .forEach((h) => fwdHeaders.delete(h));
     fwdHeaders.delete("cookie"); // do NOT forward client cookies to WP; auth is via Authorization header only
 
